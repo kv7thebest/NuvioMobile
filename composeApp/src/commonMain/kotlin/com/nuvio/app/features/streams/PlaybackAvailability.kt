@@ -33,8 +33,13 @@ internal class PlaybackAvailability(
     private val addons: List<ManagedAddon>,
     private val plugins: PluginsUiState,
 ) {
-    fun canStream(type: String, videoId: String): Boolean =
-        hasCompatiblePlaybackSource(addons, plugins, type, videoId) ||
+    fun canStream(
+        type: String,
+        videoId: String,
+        hasResolvedAddonChannelTarget: Boolean = false,
+    ): Boolean =
+        hasResolvedAddonChannelTarget ||
+            hasCompatiblePlaybackSource(addons, plugins, type, videoId) ||
             MetaDetailsRepository.findEmbeddedStreams(videoId).isNotEmpty() ||
             ServerStreams.canServe(type, videoId) ||
             // Built-in sources are searched on play, so a title can play even with no addon installed.
@@ -46,7 +51,8 @@ internal class PlaybackAvailability(
         parentMetaId: String,
         seasonNumber: Int? = null,
         episodeNumber: Int? = null,
-    ): Boolean = canStream(type, videoId) || DownloadsRepository.findPlayableDownload(
+        hasResolvedAddonChannelTarget: Boolean = false,
+    ): Boolean = canStream(type, videoId, hasResolvedAddonChannelTarget) || DownloadsRepository.findPlayableDownload(
         parentMetaId = parentMetaId,
         seasonNumber = seasonNumber,
         episodeNumber = episodeNumber,

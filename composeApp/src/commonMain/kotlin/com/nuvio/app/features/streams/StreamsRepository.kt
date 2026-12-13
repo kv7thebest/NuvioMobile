@@ -207,7 +207,7 @@ object StreamsRepository {
             return
         }
 
-        val streamAddons = installedAddons
+        val standardStreamAddons = installedAddons
             .mapNotNull { addon ->
                 val manifest = addon.manifest ?: return@mapNotNull null
                 if (!manifest.supportsStream(type, videoId)) return@mapNotNull null
@@ -219,6 +219,19 @@ object StreamsRepository {
                     manifestUrl = addon.manifestUrl,
                 )
             }
+        val addonChannelStreamAddons = AddonChannelResolver.cachedTargets(parentMetaId ?: videoId)
+            .map { target ->
+                InstalledStreamAddonTarget(
+                    addonName = target.addonName,
+                    addonId = "${target.addonId}:channel:${target.channelId}",
+                    manifest = target.manifest,
+                    manifestUrl = target.manifestUrl,
+                    requestType = target.type,
+                    requestId = target.channelId,
+                    channelName = target.channelName,
+                )
+            }
+        val streamAddons = standardStreamAddons + addonChannelStreamAddons
 
         log.d { "Found ${streamAddons.size} addons for stream type=$type id=$videoId" }
 

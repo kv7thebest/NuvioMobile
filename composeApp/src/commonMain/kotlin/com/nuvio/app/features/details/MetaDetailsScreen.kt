@@ -147,6 +147,9 @@ import com.nuvio.app.features.shuffle.ShuffleSurface
 import com.nuvio.app.features.shuffle.rememberShuffleSave
 import com.nuvio.app.features.shuffle.shufflePrimaryAction
 import com.nuvio.app.features.profiles.ProfileRepository
+import com.nuvio.app.features.addons.AddonRepository
+import com.nuvio.app.features.streams.AddonChannelResolver
+import com.nuvio.app.features.streams.ResolvedAddonChannelTarget
 import com.nuvio.app.features.streams.rememberPlaybackAvailability
 import com.nuvio.app.features.streams.StreamAutoPlayPolicy
 import com.nuvio.app.features.tmdb.TmdbSettingsRepository
@@ -222,6 +225,24 @@ fun MetaDetailsScreen(
     val uiState by MetaDetailsRepository.uiState.collectAsStateWithLifecycle()
     val displayedMeta = uiState.meta?.takeIf { it.type == type && it.id == id }
         ?: MetaDetailsRepository.peek(type, id)
+    val addonsUiState by remember {
+        AddonRepository.initialize()
+        AddonRepository.uiState
+    }.collectAsStateWithLifecycle()
+    var addonChannelTargets by remember(type, id) {
+        mutableStateOf<List<ResolvedAddonChannelTarget>>(emptyList())
+    }
+    LaunchedEffect(displayedMeta?.id, displayedMeta?.links, addonsUiState.addons) {
+        addonChannelTargets = displayedMeta?.let { currentMeta ->
+            try {
+                AddonChannelResolver.resolve(currentMeta)
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Throwable) {
+                emptyList()
+            }
+        }.orEmpty()
+    }
     val metaScreenSettingsUiState by remember {
         MetaScreenSettingsRepository.ensureLoaded()
         MetaScreenSettingsRepository.uiState
@@ -846,6 +867,7 @@ fun MetaDetailsScreen(
                     parentMetaId = meta.id,
                     seasonNumber = seriesAction?.seasonNumber,
                     episodeNumber = seriesAction?.episodeNumber,
+                    hasResolvedAddonChannelTarget = addonChannelTargets.isNotEmpty(),
                 )
                 val playText = stringResource(Res.string.action_play)
                 val resumeText = stringResource(Res.string.action_resume)
@@ -905,7 +927,14 @@ fun MetaDetailsScreen(
                 val manualPlayHandler = onPlayManually
                 val showManualPlayOption = manualPlayHandler != null && StreamAutoPlayPolicy.isEffectivelyEnabled(playerSettingsUiState)
                 val onPrimaryPlayLongClick: (() -> Unit)? = manualPlayHandler
-                    ?.takeIf { !shufflePoolEmpty && showManualPlayOption && playbackAvailability.canStream(meta.type, primaryVideoId) }
+                    ?.takeIf {
+                        !shufflePoolEmpty && showManualPlayOption &&
+                            playbackAvailability.canStream(
+                                meta.type,
+                                primaryVideoId,
+                                hasResolvedAddonChannelTarget = addonChannelTargets.isNotEmpty(),
+                            )
+                    }
                     ?.let { manualPlay ->
                         {
                             when {

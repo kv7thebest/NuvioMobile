@@ -60,7 +60,13 @@ internal class StreamSearchTargets(
     /** Changes whenever the queried sources or the debrid account change, so a search for an older setup is not reused. */
     val sourceConfiguration: String
         get() = buildList {
-            streamAddons.forEach { add("addon:${it.addonId}") }
+            streamAddons.forEach { addon ->
+                if (addon.requestType == null && addon.requestId == null) {
+                    add("addon:${addon.addonId}")
+                } else {
+                    add("addon:${addon.addonId}:${addon.requestType.orEmpty()}:${addon.requestId.orEmpty()}")
+                }
+            }
             serverSources.forEach { add("server:${it.addonId}") }
             usenetSource?.let { add("usenet:${it.configurationKey}") }
             pluginProviderGroups.forEach { group ->
@@ -242,18 +248,27 @@ private fun CoroutineScope.launchStreamSearchTasks(
             val url = buildAddonResourceUrl(
                 manifestUrl = addon.manifest.transportUrl,
                 resource = "stream",
-                type = targets.type,
-                id = targets.videoId,
+                type = addon.requestType ?: targets.type,
+                id = addon.requestId ?: targets.videoId,
             )
             log.d { "Fetching streams from: $url" }
             val group = runCatchingUnlessCancelled {
                 val payload = fetchAddonResponseText(url = url, forceRefresh = forceRefresh)
-                StreamParser.parse(
+                val parsed = StreamParser.parse(
                     payload = payload,
                     addonName = addon.addonName,
                     addonId = addon.addonId,
                     addonLogo = addon.manifest.logoUrl,
                 )
+                addon.channelName?.let { channelName ->
+                    parsed.map { stream ->
+                        stream.copy(
+                            description = listOf(channelName, stream.description)
+                                .filterNot { it.isNullOrBlank() }
+                                .joinToString(" • "),
+                        )
+                    }
+                } ?: parsed
             }.fold(
                 onSuccess = { streams ->
                     log.d { "Got ${streams.size} streams from ${addon.addonName}" }

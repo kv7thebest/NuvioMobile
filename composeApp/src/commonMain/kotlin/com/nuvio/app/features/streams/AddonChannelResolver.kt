@@ -9,6 +9,8 @@ import com.nuvio.app.features.catalog.fetchCatalogPage
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.details.MetaDetails
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 
 private const val ADDON_CHANNEL_CACHE_TTL_MS = 5 * 60 * 1000L
 private const val MAX_CATALOG_PAGES = 100
@@ -93,13 +95,21 @@ private val ADDON_CHANNEL_DIACRITICS = mapOf(
  */
 object AddonChannelResolver {
     private val catalogCache = AddonChannelCatalogCache<List<MetaPreview>>()
+    private val resolvedTargetsByMetaId =
+        MutableStateFlow<Map<String, List<ResolvedAddonChannelTarget>>>(emptyMap())
+
+    fun cachedTargets(metaId: String): List<ResolvedAddonChannelTarget> =
+        resolvedTargetsByMetaId.value[metaId].orEmpty()
 
     suspend fun resolve(meta: MetaDetails): List<ResolvedAddonChannelTarget> {
         val links = meta.links.asSequence()
             .filter { it.category == "addon-channel" }
             .mapNotNull { parseAddonChannelLink(it.name) }
             .toList()
-        if (links.isEmpty()) return emptyList()
+        if (links.isEmpty()) {
+            resolvedTargetsByMetaId.update { it + (meta.id to emptyList()) }
+            return emptyList()
+        }
 
         val installedAddons = AddonRepository.uiState.value.addons
             .filter { it.enabled && it.manifest != null }
@@ -132,7 +142,13 @@ object AddonChannelResolver {
                 )
             }
         }
-        return resolved.distinctBy { it.addonId to it.channelId }
+        val result = resolved.distinctBy { it.addonId to it.channelId }
+        resolvedTargetsByMetaId.update { current ->
+            (current + (meta.id to result)).entries
+                .takeLast(32)
+                .associate { it.toPair() }
+        }
+        return result
     }
 
     private suspend fun findChannel(
