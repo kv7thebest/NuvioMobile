@@ -17,6 +17,11 @@ internal data class InstalledStreamAddonTarget(
     val manifest: AddonManifest,
     /** The installed addon's URL, which places built-in Usenet among the addons. */
     val manifestUrl: String = "",
+    /** Optional per-channel request override; null preserves the ordinary title search. */
+    val requestType: String? = null,
+    val requestId: String? = null,
+    /** Channel label carried into each returned stream's description. */
+    val channelName: String? = null,
 )
 
 internal fun ManagedAddon.streamAddonInstanceId(manifestId: String): String =

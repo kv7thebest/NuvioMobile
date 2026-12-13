@@ -87,7 +87,7 @@ data class MetaCompany(
 data class MetaLink(
     val name: String,
     val category: String,
-    val url: String,
+    val url: String? = null,
 )
 
 data class MetaVideo(
