@@ -92,7 +92,7 @@ internal object MetaDetailsParser {
             val link = element as? JsonObject ?: return@mapNotNull null
             val linkName = link.string("name") ?: return@mapNotNull null
             val category = link.string("category") ?: return@mapNotNull null
-            val url = link.string("url") ?: return@mapNotNull null
+            val url = link.string("url")
             MetaLink(name = linkName, category = category, url = url)
         }
 
