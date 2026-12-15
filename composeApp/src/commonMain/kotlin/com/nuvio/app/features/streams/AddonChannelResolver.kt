@@ -61,6 +61,19 @@ internal data class AddonChannelLink(
     val addonName: String,
 )
 
+internal fun supportedExplicitChannelIds(
+    manifest: AddonManifest,
+    ids: List<String>,
+): List<String> = ids.asSequence()
+    .map(String::trim)
+    .filter(String::isNotBlank)
+    .filter { id -> manifest.supportsResource("stream", "channel", id) }
+    .distinct()
+    .toList()
+
+internal fun shouldUseChannelCatalogFallback(supportedIds: List<String>): Boolean =
+    supportedIds.isEmpty()
+
 internal fun parseAddonChannelLink(name: String): AddonChannelLink? {
     val trimmed = name.trim()
     if (!trimmed.endsWith(")")) return null
@@ -104,7 +117,9 @@ object AddonChannelResolver {
     suspend fun resolve(meta: MetaDetails): List<ResolvedAddonChannelTarget> {
         val links = meta.links.asSequence()
             .filter { it.category == "addon-channel" }
-            .mapNotNull { parseAddonChannelLink(it.name) }
+            .mapNotNull { link ->
+                parseAddonChannelLink(link.name)?.let { parsed -> link to parsed }
+            }
             .toList()
         if (links.isEmpty()) {
             resolvedTargetsByMetaId.update { it + (meta.id to emptyList()) }
@@ -114,16 +129,35 @@ object AddonChannelResolver {
         val installedAddons = AddonRepository.uiState.value.addons
             .filter { it.enabled && it.manifest != null }
             .filter { addon ->
-                links.any { link ->
+                links.any { (_, link) ->
                     addonNameMatches(addon, link.addonName)
                 }
             }
 
         val resolved = mutableListOf<ResolvedAddonChannelTarget>()
-        for (link in links) {
+        for ((sourceLink, link) in links) {
             val matchingAddons = installedAddons.filter { addon -> addonNameMatches(addon, link.addonName) }
             for (addon in matchingAddons) {
                 val manifest = addon.manifest ?: continue
+                val addonId = addon.streamAddonInstanceId(manifest.id)
+                val explicitIds = supportedExplicitChannelIds(manifest, sourceLink.ids)
+                if (explicitIds.isNotEmpty()) {
+                    explicitIds.forEach { channelId ->
+                        resolved += ResolvedAddonChannelTarget(
+                            addonId = addonId,
+                            addonName = addon.displayTitle,
+                            manifest = manifest,
+                            manifestUrl = addon.manifestUrl,
+                            type = "channel",
+                            channelId = channelId,
+                            channelName = link.channelName,
+                        )
+                    }
+                    continue
+                }
+
+                // No explicit ID is usable: retain the existing catalog-name resolution as fallback.
+                if (!shouldUseChannelCatalogFallback(explicitIds)) continue
                 val channel = findChannel(addon, manifest, link.channelName) ?: continue
                 val supportedType = sequenceOf(channel.type)
                     .plus(manifest.types.asSequence())
@@ -132,7 +166,7 @@ object AddonChannelResolver {
                     ?: continue
 
                 resolved += ResolvedAddonChannelTarget(
-                    addonId = addon.streamAddonInstanceId(manifest.id),
+                    addonId = addonId,
                     addonName = addon.displayTitle,
                     manifest = manifest,
                     manifestUrl = addon.manifestUrl,
