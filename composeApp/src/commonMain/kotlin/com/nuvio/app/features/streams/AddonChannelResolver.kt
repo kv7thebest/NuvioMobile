@@ -179,6 +179,7 @@ object AddonChannelResolver {
         val result = resolved.distinctBy { it.addonId to it.channelId }
         resolvedTargetsByMetaId.update { current ->
             (current + (meta.id to result)).entries
+                .toList()
                 .takeLast(32)
                 .associate { it.toPair() }
         }
