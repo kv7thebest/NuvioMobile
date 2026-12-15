@@ -462,8 +462,6 @@ class MetaDetailsParserTest {
         }
         return MetaDetailsParser.parse(payload.toString()).videos.single()
     }
-}
-
 
     @Test
     fun `parse reads explicit addon channel IDs and ignores invalid array values`() {
@@ -494,3 +492,4 @@ class MetaDetailsParserTest {
         assertEquals("addon-channel", result.links.first().category)
         assertEquals(emptyList(), result.links.last().ids)
     }
+}
