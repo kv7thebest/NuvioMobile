@@ -88,6 +88,7 @@ data class MetaLink(
     val name: String,
     val category: String,
     val url: String? = null,
+    val ids: List<String> = emptyList(),
 )
 
 data class MetaVideo(

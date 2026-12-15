@@ -2,6 +2,7 @@ package com.nuvio.app.features.streams
 
 import com.nuvio.app.features.addons.AddonManifest
 import com.nuvio.app.features.addons.AddonResource
+import com.nuvio.app.features.addons.supportsResource
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -44,6 +45,33 @@ class AddonChannelResolverTest {
         assertFalse(manifest.supportsResource("stream", "channel", "tt123"))
         assertFalse(manifest.supportsResource("stream", "movie", "ch:espn"))
         assertFalse(manifest.supportsResource("catalog", "channel", "ch:espn"))
+    }
+
+    @Test
+    fun `explicit IDs are accepted only when stream channel resource and prefix match`() {
+        val manifest = AddonManifest(
+            id = "fenix",
+            name = "Fenix TV",
+            description = "",
+            version = "1",
+            resources = listOf(AddonResource("stream", listOf("channel"), listOf("tv:fenix:"))),
+            types = listOf("channel"),
+            transportUrl = "https://example.com/manifest.json",
+        )
+
+        assertEquals(
+            listOf("tv:fenix:espn", "tv:fenix:espn4"),
+            supportedExplicitChannelIds(
+                manifest,
+                listOf("tv:fenix:espn", "tv:fenix:espn4", "tv:other:espn", "tt123", "tv:fenix:espn")
+            )
+        )
+    }
+
+    @Test
+    fun `catalog name fallback is used when explicit IDs are absent or incompatible`() {
+        assertTrue(shouldUseChannelCatalogFallback(emptyList()))
+        assertFalse(shouldUseChannelCatalogFallback(listOf("tv:fenix:espn")))
     }
 
     @Test

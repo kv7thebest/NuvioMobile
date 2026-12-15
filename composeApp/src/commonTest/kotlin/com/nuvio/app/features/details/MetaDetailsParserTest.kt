@@ -462,4 +462,34 @@ class MetaDetailsParserTest {
         }
         return MetaDetailsParser.parse(payload.toString()).videos.single()
     }
+
+    @Test
+    fun `parse reads explicit addon channel IDs and ignores invalid array values`() {
+        val result = MetaDetailsParser.parse(
+            """
+            {
+              "meta": {
+                "id": "nuvio-guide-test",
+                "type": "channel",
+                "name": "Time A x Time B",
+                "links": [
+                  {
+                    "name": "ESPN (Fenix TV)",
+                    "category": "addon-channel",
+                    "ids": ["tv:fenix:espn", " tv:fenix:espn4 ", "", 7, null]
+                  },
+                  {
+                    "name": "Canal sem ID",
+                    "category": "channel"
+                  }
+                ]
+              }
+            }
+            """.trimIndent()
+        )
+
+        assertEquals(listOf("tv:fenix:espn", " tv:fenix:espn4 "), result.links.first().ids)
+        assertEquals("addon-channel", result.links.first().category)
+        assertEquals(emptyList(), result.links.last().ids)
+    }
 }
